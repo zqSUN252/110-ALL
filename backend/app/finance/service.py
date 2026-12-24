@@ -29,7 +29,11 @@ def decimal(value, places=2, positive=False):
 
 
 def settle(amount, currency, fx=None):
-    amount = decimal(amount); fx = fx or {}
+    amount = decimal(amount)
+    if fx is None:
+        fx = {}
+    if not isinstance(fx, dict) or (fx and not isinstance(fx.get('direction'), str)):
+        raise DomainError('invalid_fx', 'Provide an exchange rate object with an explicit direction')
     direction = fx.get('direction')
     allowed={'NATIVE':{'direction'},'NGN_PER_USD':{'direction','rate'},'NGN_PER_CNY':{'direction','rate'},'USD_CNY_CROSS':{'direction','ngn_per_usd','cny_per_usd'}}
     if fx and (direction not in allowed or set(fx)!=allowed[direction]):

@@ -1,8 +1,50 @@
-# 110-ALL 统一项目
+# 110-ALL · 跨境物流与财务对账
 
-本项目位于 `D:\work\110-ALL`，合并 MC STAR 物流业务与110的付款证据、银行核对及双入口能力。用户已选择新建统一项目；两份旧项目继续作为只读参考。
+一笔付款可以核销多张账单，同一张账单也可以分次结清。系统把付款凭证、银行到账、账单核销、放货指令和实际提货分别记录，让财务和仓库能独立核对每一步的依据。
 
-**统一React工作台已运行于本机 `http://127.0.0.1:8011`，需受控账号登录查看包内已回填数据。** 真实浏览器、HTTP/PG、后端全套与25k/125k规模结果分别记录于[运行验证](docs/acceptance/运行验证.json)，包括失败及同条件重试。这里不是当前生产库或正式HTTPS部署。见[运行与交付](docs/development/运行与交付.md)、[规模与优化](docs/acceptance/规模与优化.md)、[146项实现与证据](docs/acceptance/实现与证据.json)及[验证边界](docs/acceptance/验证边界.md)。
+**Python 3.13 · FastAPI · PostgreSQL · SQLAlchemy · React · TypeScript**
+
+[本地运行](docs/development/运行与交付.md) · [系统设计](docs/superpowers/specs/2026-11-04-110-all-design.md) · [财务测试](backend/tests/test_finance.py) · [性能记录](docs/acceptance/规模与优化.md)
+
+## 从一笔付款读懂系统
+
+| 业务问题 | 处理方式 | 查看源码 |
+| --- | --- | --- |
+| 凭证与银行流水如何对应？ | 提取凭证字段，核对流水候选；银行核验与人工确认分别留痕 | [凭证识别](backend/app/evidence/recognition.py) · [流水匹配](backend/app/bank/matching.py) |
+| 多张账单能否超额核销？ | 按分配明细检查账单版本、未结金额和付款余额；同一次请求中拒绝重复账单 | [核销与余额](backend/app/finance/service.py) |
+| 网络重试会重复入账吗？ | 写操作使用幂等键，重放时再次检查访问权限 | [权限校验](backend/app/finance/authorization.py) · [回归用例](backend/tests/test_finance_review.py) |
+| 已核销能否直接视为提货？ | 放货依据、放货指令和实际提货单独跟踪 | [放货流程](backend/app/documents/release.py) · [单证测试](backend/tests/test_documents.py) |
+
+## 列表查询的本地压测
+
+使用 **12.5 万条合成票件、10 个授权会话、每页 50 行**。批量读取关联记录并补充排序索引后，原混合负载下列表请求的 P95 为 **503 毫秒**。
+
+| 测量范围 | 列表 P95 | 搜索 P95 |
+| --- | ---: | ---: |
+| 原版，包含银行核对及写入重放的 480 次混合请求 | 503 ms | 710 ms |
+| fix1，列表和搜索共 120 次请求 | 560 ms | 847 ms |
+
+两轮请求组合和代码版本不同，数字只描述各自的本机实验。完整记录包含初始失败、重测条件及缓存状态，见[规模验证](docs/acceptance/规模与优化.md)和[复测记录](docs/acceptance/task6-fix1-verification.json)。
+
+## 本地验证
+
+后端需要独立 PostgreSQL 测试库和可创建测试 schema 的账号。按[环境说明](docs/development/运行与交付.md)配置 `MCSTAR_CONFIG` 后，在已安装测试依赖的环境中执行。生产凭据、客户资料及原始单据不参与本地测试。
+
+```bash
+cd backend
+python -m pytest -q tests/test_finance.py tests/test_finance_review.py
+```
+
+[验证边界](docs/acceptance/验证边界.md)列出外部系统、正式迁移和业务验收还需满足的条件。
+
+## 历史开发与验收记录
+
+<details>
+<summary>查看需求追溯、版本记录、迁移假设及文档工具</summary>
+
+以下记录按各自的开发版本保留。运行地址和数据量只代表当时的本地环境。
+
+**统一 React 工作台曾运行于本机 `http://127.0.0.1:8011`，需受控账号登录查看包内已回填数据。** 真实浏览器、HTTP/PG、后端全套与25k/125k规模结果分别记录于[运行验证](docs/acceptance/运行验证.json)，包括失败及同条件重试。这里不是当前生产库或正式HTTPS部署。见[运行与交付](docs/development/运行与交付.md)、[规模与优化](docs/acceptance/规模与优化.md)、[146项实现与证据](docs/acceptance/实现与证据.json)及[验证边界](docs/acceptance/验证边界.md)。
 
 Task6首轮审查修复的独立回归与运行证据见[fix1验证收据](docs/acceptance/task6-fix1-verification.json)。旧25k/125k完整负载与新版受影响列表/搜索按版本分列；准确修复ZIP及重建结果由同名fix1 companion收据绑定，不能把旧包收据套用到新源码。
 
@@ -41,3 +83,5 @@ Task6首轮审查修复的独立回归与运行证据见[fix1验证收据](docs/
 ## 文档工具
 
 `tools/specs/` 是需求整理及校验工具，不是应用或生产迁移脚本。原始提示词全文、实际客户资料、业务附件、凭据和会话令牌不写入本项目文档或版本库。人工维护的需求目录可重复生成机器清单与逐条追溯；生成命令的ZIP参数指向用户提供的原包。
+
+</details>

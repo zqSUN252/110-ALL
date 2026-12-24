@@ -138,3 +138,15 @@ def test_many_payments_one_invoice_reverse_and_approved_excel(app):
         assert reversed['state']=='reversed' and reversed['amount_ngn']=='100.00'
         assert finance.get_invoice(db,who,invoice['id'])['outstanding_ngn']=='100.00'
         assert finance.totals(db,who,wh)['today_ngn']=='200.00'
+
+
+@pytest.mark.parametrize("fx", [[], ["NATIVE"], False, 0, "NATIVE", {"direction": []}, {"direction": {}}])
+def test_malformed_fx_is_a_domain_error(fx):
+    with pytest.raises(DomainError) as exc:
+        finance.settle("10", "NGN", fx)
+    assert exc.value.code == "invalid_fx"
+
+
+def test_native_settlement_allows_only_supported_defaults():
+    for fx in (None, {}, {"direction": "NATIVE"}):
+        assert finance.settle("10", "NGN", fx) == Decimal("10.00")
