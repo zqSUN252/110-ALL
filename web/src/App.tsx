@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Ship,
   Plane,
@@ -276,6 +276,33 @@ function Welcome({
 }
 function Tracking({ back,language,setLanguage }: { back: () => void;language:Language;setLanguage:(v:Language)=>void }) {
   const t = useT();
+  const request = useRef(0);
+  const [reference, setReference] = useState("");
+  const [last4, setLast4] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [trackingError, setTrackingError] = useState<unknown>();
+  const valid = Boolean(reference.trim()) && /^[0-9]{4}$/.test(last4);
+  function resetLookup() {
+    request.current++;
+    setResult(undefined);
+    setTrackingError(undefined);
+    setBusy(false);
+  }
+  async function lookup() {
+    if (!valid || busy) return;
+    const id = ++request.current;
+    setBusy(true);
+    setResult(undefined);
+    setTrackingError(undefined);
+    try {
+      const data = await api("/api/tracking/query", { reference: reference.trim(), last4, language });
+      if (id === request.current) setResult(data);
+    } catch (error) {
+      if (id === request.current) setTrackingError(error);
+    } finally {
+      if (id === request.current) setBusy(false);
+    }
+  }
   const [result, setResult] = useState<Row>(),
     [register, setRegister] = useState(false),
     [challenge, setChallenge] = useState<Row>(),
@@ -285,36 +312,42 @@ function Tracking({ back,language,setLanguage }: { back: () => void;language:Lan
     [exportId,setExportId]=useState(''),[offset,setOffset]=useState(0);
   useEffect(()=>{if(!register)return;let live=true;api('/api/customer/session').then(async session=>{const d=await api('/api/customer/documents?offset='+offset);if(live){setCustomerCSRF(session.csrf_token);setDocuments(d)}}).catch(()=>{});return()=>{live=false}},[register,offset]);
   return (
-    <main className="public-form">
+    <main className="public-form tracking-page">
+      <div className="tracking-navigation">
       <button onClick={back}>{t("返回首页", "Back to home")}</button>
       <div className="language-switch" aria-label={t('语言','Language')}>
         <button aria-pressed={language==='zh'} onClick={()=>setLanguage('zh')}>中文</button>
         <button aria-pressed={language==='en'} onClick={()=>setLanguage('en')}>EN</button>
       </div>
+      </div>
       <img src="/logo.png" alt="MC STAR LOGISTICS" />
       <h1>{t("客户自助查询", "Track your cargo")}</h1>
-      <Form
-        fields={[
-          {
-            ...required("reference"),
-            title: ["收据号 / 快递单号", "Receipt / courier reference"],
-          },
-          {
-            ...required("last4"),
-            title: ["客户电话后四位", "Last four phone digits"],
-          },
-        ]}
-        submitLabel={["查询", "Track"]}
-        successLabel={["查询完成", "Query complete"]}
-        submit={async (b) => {
-          const r = await api("/api/tracking/query", {
-            ...b,
-            language: document.documentElement.lang === "zh" ? "zh" : "en",
-          });
-          setResult(r);
-          return r;
-        }}
-      />
+      <form className="tracking-lookup" onSubmit={event => { event.preventDefault(); void lookup(); }}>
+        <div className="form-grid">
+          <label className="field">
+            {t("收据号 / 快递单号", "Receipt / courier reference")}
+            <input name="reference" required autoComplete="off" value={reference}
+              placeholder={t("输入单据上的完整号码", "Enter the full reference")}
+              onChange={event => { resetLookup(); setReference(event.target.value); }} />
+          </label>
+          <label className="field">
+            {t("客户电话后四位", "Last four phone digits")}
+            <input name="last4" required autoComplete="off" inputMode="numeric" pattern="[0-9]{4}"
+              placeholder={t("请输入 4 位数字", "Enter 4 digits")} value={last4}
+              onChange={event => {
+                resetLookup();
+                setLast4(event.target.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).trim());
+              }} />
+          </label>
+        </div>
+        <div className="form-actions">
+          <button className="primary" type="submit" disabled={!valid || busy}>
+            {busy ? t("查询中…", "Searching…") : t("查询", "Track")}
+          </button>
+          {result && <span role="status">{t("查询完成", "Query complete")}</span>}
+        </div>
+      </form>
+      <ErrorBox error={trackingError} />
       {result && <RecordView data={result} />}
       <hr />
       <button onClick={() => setRegister(!register)}>

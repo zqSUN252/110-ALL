@@ -1613,3 +1613,51 @@ b { font-weight: 500; }
   .route-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; }
   .waybill { align-items: flex-start; }
 }
+
+
+.public-form.tracking-page {
+  width: min(680px, calc(100% - 32px));
+  margin: clamp(16px, 6vh, 64px) auto;
+  padding: clamp(16px, 4vw, 36px);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.tracking-navigation, .tracking-navigation .language-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tracking-navigation button { min-height: 40px; background: transparent; border-color: transparent; }
+.tracking-navigation button[aria-pressed="true"] { background: var(--paper); color: #1243ac; font-weight: 600; }
+.tracking-navigation button:hover { border-color: var(--field-border); }
+.tracking-page > img { margin: 24px 0 12px; }
+.tracking-page > h1 { margin: 0 0 24px; font-weight: 600; font-size: clamp(22px, 4vw, 28px); }
+.tracking-page .tracking-lookup .form-grid { grid-template-columns: minmax(0, 3fr) minmax(176px, 2fr); gap: 16px; }
+.tracking-lookup .field:only-child { grid-column: 1 / -1; }
+.tracking-lookup .field { display: grid; min-width: 0; gap: 8px; color: #514940; font-weight: 500; }
+.tracking-lookup .field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border-color: #aba394;
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--blue);
+}
+.tracking-lookup input::placeholder { color: #70685f; }
+.tracking-page :is(button, input):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.tracking-lookup .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
+.tracking-lookup .form-actions button { min-height: 46px; min-width: 144px; font-weight: 600; }
+.tracking-lookup .form-actions button:disabled { opacity: 1; background: #e7e4de; border-color: transparent; color: #5c564f; }
+.tracking-page hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0 16px; }
+.tracking-page > hr + button { color: #1243ac; border: 0; padding-inline: 0; background: none; min-height: 44px; }
+.tracking-page > hr + button:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 600px) {
+  .tracking-page .tracking-lookup .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .tracking-lookup .form-actions button { width: 100%; }
+  .tracking-page > img { width: 112px; }
+}
