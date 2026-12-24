@@ -15,6 +15,24 @@ from app.private_storage import protect_private_root
 
 PRIVATE = ROOT / 'private'
 BIN = Path(os.environ.get('MCSTAR_PG_BIN', r'D:\APP\PostgreSQL\17\bin'))
+STARTUP_TIMEOUT = 180
+
+
+def wait_for_cluster(data, port):
+    # pg_ctl status also succeeds during crash recovery. Only accept a ready
+    # loopback endpoint while the project-owned cluster is actually running.
+    deadline = time.monotonic() + STARTUP_TIMEOUT
+    while time.monotonic() < deadline:
+        ready = subprocess.run([str(BIN / 'pg_isready.exe'), '-h', '127.0.0.1', '-p', str(port)],
+                               capture_output=True, timeout=5)
+        if ready.returncode == 0:
+            state = subprocess.run([str(BIN / 'pg_ctl.exe'), '-D', str(data), 'status'],
+                                   capture_output=True, timeout=5)
+            if state.returncode:
+                raise RuntimeError('Local port is in use but the owned cluster is not running')
+            return
+        time.sleep(.5)
+    raise RuntimeError(f'Own cluster did not become ready within {STARTUP_TIMEOUT} seconds; inspect private PostgreSQL log')
 
 
 def run(executable, *args):
@@ -54,7 +72,8 @@ def start():
         if os.name == 'nt':
             # WMI owns the child process lifetime. Hidden launch, no inherited
             # execution-cell handles, no service/task and no running-cluster restart.
-            commandline=subprocess.list2cmdline([str(BIN/'pg_ctl.exe'),'-D',str(data),'-l',str(PRIVATE/'postgres.log'),'-w','start'])
+            commandline = subprocess.list2cmdline([str(BIN / 'pg_ctl.exe'), '-D', str(data),
+                '-l', str(PRIVATE / 'postgres.log'), '-w', '-t', str(STARTUP_TIMEOUT), 'start'])
             script="""
 $ErrorActionPreference='Stop'
 $startup=([wmiclass]'Win32_ProcessStartup').CreateInstance()
@@ -64,14 +83,10 @@ if($result.ReturnValue -ne 0){exit 1}
 """
             result=subprocess.run(['powershell','-NoProfile','-NonInteractive','-Command',script],env={**os.environ,'MCSTAR_OWN_PG_COMMAND':commandline},capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW,timeout=15)
             if result.returncode:raise RuntimeError('Own cluster hidden launch failed')
-            deadline=time.monotonic()+30
-            while time.monotonic()<deadline:
-                ready=subprocess.run([str(BIN/'pg_isready.exe'),'-h','127.0.0.1','-p',str(port)],capture_output=True,timeout=5)
-                if ready.returncode==0:break
-                time.sleep(.25)
-            else:raise RuntimeError('Own cluster did not become ready within 30 seconds')
         else:
             run('pg_ctl', '-D', data, '-l', PRIVATE / 'postgres.log', '-w', 'start')
+    if os.name == 'nt':
+        wait_for_cluster(data, port)
     import psycopg
     from psycopg.conninfo import conninfo_to_dict
     url = json.loads(config.read_text('utf-8'))['database_url'].replace('postgresql+psycopg:', 'postgresql:')
