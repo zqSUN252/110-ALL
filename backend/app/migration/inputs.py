@@ -1,5 +1,6 @@
 """Separate private archive inputs; never normal attachments or backup payloads."""
 import hashlib
+import os
 from pathlib import Path,PurePosixPath
 from uuid import uuid4
 from zipfile import ZipFile,BadZipFile
@@ -35,7 +36,10 @@ async def receive_archive(request,db,actor):
     root=db.info['settings'].private_root/'source-inputs';protect_private_root(root)
     identity=uuid4().hex;path=root/(identity+'.zip');size=0;hasher=hashlib.sha256()
     try:
-        with path.open('xb') as output:
+        # Restrict the file from creation, even before a concurrent scan
+        # sees it. Keep exclusive creation on every platform.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
+        with os.fdopen(os.open(path, flags, 0o600), 'wb') as output:
             async for chunk in request.stream():
                 size+=len(chunk)
                 if size>ARCHIVE_LIMIT:raise DomainError('source_too_large','Archive limit is 64 MiB',413)
